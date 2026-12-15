@@ -1,0 +1,409 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>VOID X - The Last Journey</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#050510;color:white;font-family:Arial}
+canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none}
+.panel{background:#09091dcc;border:1px solid #8b36ff;border-radius:12px;padding:10px}
+#top{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:start}
+#speed{font-size:30px;font-weight:bold;color:#32dfff}
+#mission{position:absolute;top:90px;left:12px}
+#radio{position:absolute;top:12px;left:50%;transform:translateX(-50%);text-align:center}
+#controls{position:absolute;bottom:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:end}
+.group{display:flex;gap:9px;align-items:end}
+button{pointer-events:auto;color:white;background:#16102b;border:1px solid #a44aff;border-radius:13px;padding:14px 12px;font-weight:bold;min-width:58px;touch-action:none}
+button:active{background:#8136db}
+.big{min-width:76px;min-height:76px;border-radius:50%;background:#201044}
+#camera{position:absolute;top:65px;right:12px}
+#radioControls{display:flex;gap:5px;justify-content:center;margin-top:5px}
+#radioControls button{padding:7px;min-width:40px}
+#help{position:absolute;bottom:125px;left:50%;transform:translateX(-50%);font-size:11px;color:#aaa;text-align:center}
+#start{position:absolute;inset:0;background:#050510ed;display:grid;place-items:center;pointer-events:auto}
+#start>div{text-align:center;padding:24px}
+#start h1{font-size:42px;color:#a34aff;text-shadow:0 0 20px #9333ff}
+#start button{background:#7226ce;padding:17px 35px}
+@media(max-width:500px){button{padding:12px 8px;min-width:49px;font-size:11px}.big{min-width:65px;min-height:65px}#speed{font-size:24px}#help{bottom:110px}}
+</style>
+</head>
+<body>
+<div id="hud">
+ <div id="top">
+  <div class="panel">
+   <b>VOID X</b><br>
+   <span id="speed">000</span> KM/H<br>
+   <small id="gear">GEAR 1</small>
+  </div>
+  <div class="panel" id="radio">
+   <b>VOID RADIO</b><br>
+   <span id="track">NEON DRIVE</span>
+   <div id="radioControls">
+    <button onclick="changeTrack(-1)">◀</button>
+    <button onclick="toggleMusic()" id="musicBtn">Ⅱ</button>
+    <button onclick="changeTrack(1)">▶</button>
+   </div>
+  </div>
+  <div class="panel">NITRO <span id="nitro">100%</span></div>
+ </div>
+ <div class="panel" id="mission">
+  <b>MISSION: REACH MARS</b><br>
+  Distance: <span id="distance">0</span> km<br>
+  <small>Survive. Drift. Escape.</small>
+ </div>
+ <button id="camera" onclick="switchCamera()">CAMERA</button>
+ <div id="help">Keyboard: WASD / Arrows · Space: Handbrake · Shift: Nitro · C: Camera</div>
+ <div id="controls">
+  <div class="group">
+   <button class="big" id="left">◀</button>
+   <button class="big" id="right">▶</button>
+  </div>
+  <div class="group">
+   <button id="brake">BRAKE</button>
+   <button class="big" id="hand">HANDBRAKE</button>
+   <button class="big" id="race">RACE ▲</button>
+   <button id="boost">NITRO ⚡</button>
+  </div>
+ </div>
+</div>
+<div id="start">
+ <div>
+  <h1>VOID X</h1>
+  <h3>THE LAST JOURNEY</h3>
+  <p>Earth has fallen. Your journey begins now.</p>
+  <p>Driver: Dakshit · Co-driver: Aira</p>
+  <button onclick="startGame()">START ENGINE</button>
+ </div>
+</div>
+
+<script type="importmap">
+{
+ "imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+ }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x08051b);
+scene.fog=new THREE.Fog(0x08051b,60,280);
+
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,800);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0x9c9cff,0x171020,2));
+const sun=new THREE.DirectionalLight(0xffffff,2);
+sun.position.set(-20,40,20);
+sun.castShadow=true;
+scene.add(sun);
+
+const mat=(color,metalness=0,roughness=.5,emissive=0)=>{
+ return new THREE.MeshStandardMaterial({
+  color,metalness,roughness,emissive,
+  emissiveIntensity:emissive?1:0
+ });
+};
+
+const roadMat=mat(0x15151f,.1,.8);
+const neon=mat(0x8b20ff,0,.3,0x8b20ff);
+const blue=mat(0x00bfff,0,.3,0x00bfff);
+const black=mat(0x090a12,.7,.25);
+const glass=mat(0x13243b,.7,.15);
+const wheelMat=mat(0x080808,.2,.7);
+
+const ground=new THREE.Mesh(
+ new THREE.PlaneGeometry(2000,2000),
+ mat(0x11101b)
+);
+ground.rotation.x=-Math.PI/2;
+ground.position.y=-.15;
+scene.add(ground);
+
+const road=new THREE.Mesh(new THREE.PlaneGeometry(22,2000),roadMat);
+road.rotation.x=-Math.PI/2;
+road.position.y=-.1;
+scene.add(road);
+
+for(let z=-1000;z<1000;z+=12){
+ const line=new THREE.Mesh(
+  new THREE.BoxGeometry(.18,.025,5),
+  mat(0x9999aa)
+ );
+ line.position.set(0,.01,z);
+ scene.add(line);
+}
+
+const car=new THREE.Group();
+scene.add(car);
+
+function box(parent,w,h,d,material,x,y,z){
+ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
+ m.position.set(x,y,z);
+ m.castShadow=true;
+ parent.add(m);
+ return m;
+}
+
+// Custom VOID X body
+box(car,2.2,.65,4.5,black,0,.8,0);
+box(car,1.8,.55,2.1,glass,0,1.35,-.35);
+box(car,2.05,.12,1.2,neon,0,1.05,-1.8);
+box(car,2.2,.12,.25,blue,0,.55,2.1);
+box(car,2.1,.12,.25,neon,0,.55,-2.1);
+box(car,2.4,.15,.4,black,0,1.3,2.3);
+box(car,2.6,.1,.7,black,0,1.15,-2.3);
+
+const wheels=[];
+for(const x of [-1.13,1.13]){
+ for(const z of [-1.5,1.5]){
+  const w=new THREE.Mesh(
+   new THREE.CylinderGeometry(.48,.48,.3,24),
+   wheelMat
+  );
+  w.rotation.z=Math.PI/2;
+  w.position.set(x,.48,z);
+  car.add(w);
+  wheels.push(w);
+  const rim=new THREE.Mesh(
+   new THREE.TorusGeometry(.3,.035,8,24),
+   neon
+  );
+  rim.rotation.y=Math.PI/2;
+  rim.position.copy(w.position);
+  car.add(rim);
+ }
+}
+
+// Headlights
+for(const x of [-.75,.75]){
+ const light=new THREE.PointLight(0x55ccff,3,22);
+ light.position.set(x,1,2.2);
+ car.add(light);
+}
+
+const buildings=[];
+for(let z=-1000;z<1000;z+=25){
+ for(const side of [-1,1]){
+  const h=12+Math.random()*35;
+  const b=new THREE.Mesh(
+   new THREE.BoxGeometry(9,h,12),
+   mat(Math.random()>.5?0x17152c:0x101b2b,.3,.7)
+  );
+  b.position.set(side*(18+Math.random()*14),h/2,z+Math.random()*10);
+  scene.add(b);
+  buildings.push(b);
+
+  const sign=new THREE.Mesh(
+   new THREE.BoxGeometry(.12,2,5),
+   Math.random()>.5?neon:blue
+  );
+  sign.position.set(b.position.x-side*4,b.position.y,z);
+  scene.add(sign);
+ }
+}
+
+// Zombies: stylised distant game enemies
+const zombies=[];
+const zombieMat=mat(0x59645b);
+for(let i=0;i<24;i++){
+ const z=new THREE.Group();
+ const body=new THREE.Mesh(
+  new THREE.BoxGeometry(.7,1.1,.4),zombieMat
+ );
+ body.position.y=1;
+ z.add(body);
+ const head=new THREE.Mesh(
+  new THREE.SphereGeometry(.3,12,12),
+  mat(0x8a9b77)
+ );
+ head.position.y=1.8;
+ z.add(head);
+ z.position.set((Math.random()-.5)*17,0,-30-Math.random()*500);
+ scene.add(z);
+ zombies.push(z);
+}
+
+let speed=0,steer=0,heading=0;
+let distance=0,nitro=100;
+let started=false,thirdPerson=true;
+let handbrake=false,boost=false;
+let keys={};
+const pressed={left:false,right:false,race:false,brake:false,hand:false,boost:false};
+
+function bind(id,key){
+ const el=document.getElementById(id);
+ el.addEventListener('pointerdown',e=>{
+  e.preventDefault();pressed[key]=true;
+ });
+ ['pointerup','pointerleave','pointercancel'].forEach(ev=>
+  el.addEventListener(ev,()=>pressed[key]=false)
+ );
+}
+Object.keys(pressed).forEach(k=>bind(k,k));
+
+addEventListener('keydown',e=>{
+ keys[e.key.toLowerCase()]=true;
+ if(e.key.toLowerCase()==='c')switchCamera();
+});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+
+window.switchCamera=()=>{
+ thirdPerson=!thirdPerson;
+ document.getElementById('camera').textContent=
+  thirdPerson?'CAMERA: OUTSIDE':'CAMERA: COCKPIT';
+};
+
+window.startGame=()=>{
+ document.getElementById('start').style.display='none';
+ started=true;
+ startRadio();
+};
+
+function updateCamera(){
+ const cockpit=new THREE.Vector3(0,2.1,.15);
+ const chase=new THREE.Vector3(0,5,-10);
+ const offset=thirdPerson?chase:cockpit;
+ const target=car.localToWorld(offset.clone());
+ const look=car.localToWorld(new THREE.Vector3(0,1,5));
+ camera.position.lerp(target,.12);
+ camera.lookAt(look);
+}
+
+function updateCar(dt){
+ const forward=pressed.race||keys.w||keys.arrowup;
+ const braking=pressed.brake||keys.s||keys.arrowdown;
+ const left=pressed.left||keys.a||keys.arrowleft;
+ const right=pressed.right||keys.d||keys.arrowright;
+ handbrake=pressed.hand||keys[' '];
+ boost=pressed.boost||keys.shift;
+
+ if(forward)speed+=32*dt;
+ else speed-=9*dt;
+ if(braking)speed-=55*dt;
+ if(handbrake)speed-=12*dt;
+
+ if(boost&&nitro>0&&speed>2){
+  speed+=65*dt;
+  nitro=Math.max(0,nitro-23*dt);
+ }else nitro=Math.min(100,nitro+4*dt);
+
+ speed=THREE.MathUtils.clamp(speed,0,240);
+
+ const target=(left?-1:0)+(right?1:0);
+ steer=THREE.MathUtils.lerp(steer,target,dt*5);
+ const grip=handbrake?1.7:1;
+ heading-=steer*(speed/240)*dt*1.6*grip;
+ car.rotation.y=heading;
+
+ car.position.x+=Math.sin(heading)*speed*dt*.045;
+ car.position.z-=Math.cos(heading)*speed*dt*.055;
+
+ car.position.x=THREE.MathUtils.clamp(car.position.x,-8,8);
+
+ wheels.forEach(w=>w.rotation.x-=speed*dt*.08);
+
+ distance+=speed*dt*.002;
+ document.getElementById('speed').textContent=Math.round(speed);
+ document.getElementById('nitro').textContent=Math.round(nitro)+'%';
+ document.getElementById('distance').textContent=
+  Math.floor(distance).toLocaleString();
+ document.getElementById('gear').textContent=
+  'GEAR '+Math.max(1,Math.ceil(speed/45));
+}
+
+function updateWorld(){
+ for(const b of buildings){
+  if(b.position.z>car.position.z+40)b.position.z-=1950;
+ }
+ for(const z of zombies){
+  if(z.position.z>car.position.z+20){
+   z.position.z-=400+Math.random()*100;
+   z.position.x=(Math.random()-.5)*17;
+  }
+  z.rotation.y=Math.sin(performance.now()*.001+z.position.z)*.2;
+ }
+}
+
+let last=0;
+function animate(now){
+ requestAnimationFrame(animate);
+ const dt=Math.min((now-last)/1000,.04);
+ last=now;
+ if(started){
+  updateCar(dt);
+  updateWorld();
+  updateCamera();
+ }
+ renderer.render(scene,camera);
+}
+animate(0);
+
+// Radio uses original generated electronic synth patterns
+const tracks=['NEON DRIVE','PURPLE STORM','LAST SURVIVOR'];
+let trackIndex=0,audio=null,playing=false,oscillators=[];
+
+function startRadio(){
+ if(!audio)audio=new (window.AudioContext||window.webkitAudioContext)();
+ audio.resume();
+ playTrack();
+}
+function stopTrack(){
+ oscillators.forEach(o=>{try{o.stop()}catch(e){}});
+ oscillators=[];
+}
+function playTrack(){
+ if(!audio)return;
+ stopTrack();
+ const notes=[
+  [110,164.81,220,164.81],
+  [130.81,196,261.63,196],
+  [98,146.83,196,146.83]
+ ][trackIndex];
+ const master=audio.createGain();
+ master.gain.value=.045;
+ master.connect(audio.destination);
+ notes.forEach((freq,i)=>{
+  const osc=audio.createOscillator();
+  const gain=audio.createGain();
+  osc.type=i%2?'triangle':'sawtooth';
+  osc.frequency.value=freq;
+  gain.gain.value=.22;
+  osc.connect(gain);
+  gain.connect(master);
+  osc.start();
+  oscillators.push(osc);
+ });
+ document.getElementById('track').textContent=tracks[trackIndex];
+ playing=true;
+}
+window.changeTrack=(dir)=>{
+ trackIndex=(trackIndex+dir+tracks.length)%tracks.length;
+ if(playing)playTrack();
+ else document.getElementById('track').textContent=tracks[trackIndex];
+};
+window.toggleMusic=()=>{
+ if(!audio){startRadio();return;}
+ if(playing){stopTrack();playing=false;}
+ else playTrack();
+ document.getElementById('musicBtn').textContent=playing?'Ⅱ':'▶';
+};
+
+addEventListener('resize',()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
